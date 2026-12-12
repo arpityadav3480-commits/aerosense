@@ -65,6 +65,7 @@ app.get('/', (req, res) => res.json({
   name: 'AeroSense API',
   endpoints: {
     'GET /api/latest': 'newest reading',
+    'GET /api/readings?limit=100': 'last N raw readings, oldest first (max 1000; &after=<id> for only newer ones)',
     'GET /api/history?hours=24': 'readings averaged for charts (or ?from=&to=, &points=)',
     'GET /api/stats?hours=24': 'min / max / average per sensor',
     'GET /api/export.csv?hours=24': 'CSV download (&every=seconds)',
@@ -100,6 +101,18 @@ app.get('/api/latest', wrap(async (req, res) => {
   if (error) throw error;
   if (!data) return res.status(404).json({ error: 'No readings yet' });
   res.json(data);
+}));
+
+app.get('/api/readings', wrap(async (req, res) => {
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 100, 1), 1000);
+  const after = parseInt(req.query.after) || 0;
+  let q = db.from('readings').select('*').eq('device_id', deviceOf(req));
+  q = after > 0 ? q.gt('id', after).order('id', { ascending: true })
+                : q.order('id', { ascending: false });
+  const { data, error } = await q.limit(limit);
+  if (error) throw error;
+  if (!after) data.reverse();
+  res.json({ device: deviceOf(req), count: data.length, readings: data });
 }));
 
 app.get('/api/history', wrap(async (req, res) => {

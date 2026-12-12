@@ -167,7 +167,9 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
     <div class="nm">AQ-MONITOR-01</div>
     <div class="sm">ESP32 &middot; PMS7003 &middot; BME680<br>
       Last upload: <span id="sideago">--</span><br>
-      <a href="https://thingspeak.com/channels/3462136" target="_blank" rel="noopener">ThingSpeak #3462136</a></div>
+      Source: <span id="srcname">--</span><br>
+      <a href="https://aerosense-api-10i6.onrender.com/" target="_blank" rel="noopener">AeroSense API</a> &middot;
+      <a href="https://thingspeak.com/channels/3462136" target="_blank" rel="noopener">ThingSpeak backup</a></div>
   </div>
 </nav>
 
@@ -178,7 +180,7 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
 <!-- ============ DASHBOARD ============ -->
 <section class="page on" id="dash">
   <div class="top">
-    <div><h2>PM &amp; Air Quality Monitoring</h2><p>Readings from the ESP32, delivered through the ThingSpeak cloud. Updates every 15 seconds.</p></div>
+    <div><h2>PM &amp; Air Quality Monitoring</h2><p>Readings from the ESP32, delivered live through the AeroSense API. A new reading every 5 seconds.</p></div>
     <button class="btn" onclick="pull()">Refresh data</button>
   </div>
 
@@ -262,11 +264,11 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
 
   <div class="panel">
     <div class="ph">
-      <div><h4>Air quality trend</h4><p>Gas resistance and estimated IAQ from the latest cloud uploads (one every ~20 s).</p></div>
+      <div><h4>Air quality trend</h4><p>Gas resistance and estimated IAQ. Live shows the latest readings; 24 hours and 7 days are averaged by the API.</p></div>
       <div class="segs">
-        <button class="seg on" onclick="setWin(60,this)">Last 60</button>
-        <button class="seg" onclick="setWin(150,this)">Last 150</button>
-        <button class="seg" onclick="setWin(400,this)">Last 400</button>
+        <button class="seg on" onclick="setWin('live',this)">Live</button>
+        <button class="seg" onclick="setWin(24,this)">24 hours</button>
+        <button class="seg" onclick="setWin(168,this)">7 days</button>
       </div>
     </div>
     <canvas id="chart"></canvas>
@@ -342,7 +344,18 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
     <div><h2>History</h2><p>Every reading the device uploaded to the cloud, newest first.</p></div>
     <div class="row">
       <button class="btn g" onclick="exportCsv()">Export CSV</button>
-      <a class="btn w" href="https://api.thingspeak.com/channels/3462136/feeds.csv?results=8000" target="_blank" rel="noopener">Full history (CSV)</a>
+      <a class="btn w" href="https://aerosense-api-10i6.onrender.com/api/export.csv?hours=24" rel="noopener">Last 24 h (CSV)</a>
+      <a class="btn w" href="https://aerosense-api-10i6.onrender.com/api/export.csv?hours=168" rel="noopener">Last 7 days (CSV)</a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ph"><div><h4>Last 24 hours summary</h4><p>Minimum, average and maximum per sensor, calculated by the API from <span id="statsn">--</span> readings.</p></div></div>
+    <div class="tw">
+      <table>
+        <thead><tr><th>SENSOR</th><th>MIN</th><th>AVERAGE</th><th>MAX</th><th>UNIT</th></tr></thead>
+        <tbody id="statsbody"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
+      </table>
     </div>
   </div>
 
@@ -368,8 +381,8 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
       </table>
     </div>
     <p class="hint">
-      This table holds the last 400 uploads. Export CSV saves exactly these rows;
-      Full history downloads up to 8,000 rows straight from ThingSpeak.
+      This table holds the last 400 readings (about 35 minutes). Export CSV saves exactly these rows;
+      the 24 h and 7 day downloads come straight from the AeroSense API.
     </p>
   </div>
 </section>
@@ -407,7 +420,8 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
         <div><label>TEMP HIGH &deg;C</label><input type="number" id="t_tmph" value="35"></div>
         <div><label>HUMIDITY HIGH %</label><input type="number" id="t_humh" value="70"></div>
       </div>
-      <p class="hint">Thresholds apply immediately and reset when the page reloads.</p>
+      <p class="hint">Thresholds apply immediately and reset when the page reloads. They only affect this page:
+        the API server sends Telegram alerts on its own fixed limits (PM2.5 &gt; 60, PM10 &gt; 100, CO2 &gt; 1500 ppm, IAQ &gt; 200).</p>
     </div>
   </div>
 </section>
@@ -419,20 +433,25 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
   </div>
 
   <div class="panel">
-    <div class="ph"><div><h4>Endpoints</h4><p>Hosted by ThingSpeak. All responses are JSON unless noted.</p></div></div>
+    <div class="ph"><div><h4>Endpoints</h4><p>Our own Node.js + Express server on Render, storing data in Supabase (PostgreSQL). All responses are JSON unless noted.</p></div></div>
     <div class="tw">
       <table>
         <thead><tr><th>REQUEST</th><th>RETURNS</th></tr></thead>
         <tbody>
-          <tr><td><span class="mth">GET</span><code>/channels/3462136/feeds/last.json</code></td><td>Latest reading</td></tr>
-          <tr><td><span class="mth">GET</span><code>/channels/3462136/feeds.json?results=50</code></td><td>Last N readings (max 8000)</td></tr>
-          <tr><td><span class="mth">GET</span><code>/channels/3462136/fields/5.json?results=100</code></td><td>One field only (here: IAQ)</td></tr>
-          <tr><td><span class="mth">GET</span><code>/channels/3462136/feeds.json?start=2026-10-27%2000:00:00</code></td><td>Readings since a date (UTC)</td></tr>
-          <tr><td><span class="mth">GET</span><code>/channels/3462136/feeds.csv?results=8000</code></td><td>Same data as CSV</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/latest</code></td><td>Latest reading</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/readings?limit=50</code></td><td>Last N raw readings, oldest first (max 1000)</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/history?hours=24</code></td><td>Readings averaged into time buckets for charts (or <code>?from=&amp;to=</code>)</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/stats?hours=24</code></td><td>Min / max / average per sensor</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/export.csv?hours=24</code></td><td>CSV download</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/stream</code></td><td>Live readings as they arrive (Server-Sent Events)</td></tr>
+          <tr><td><span class="mth">GET</span><code>/api/health</code></td><td>Server and database status</td></tr>
+          <tr><td><span class="mth">POST</span><code>/api/ingest</code></td><td>Device upload (ESP32 only, needs a secret key)</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="hint">Base URL: <code style="color:#1d4ed8">https://api.thingspeak.com</code></p>
+    <p class="hint">Base URL: <code style="color:#1d4ed8">https://aerosense-api-10i6.onrender.com</code>.
+      Raw 5-second readings are kept for 30 days; 1-minute averages are kept permanently.
+      ThingSpeak channel <a href="https://thingspeak.com/channels/3462136" target="_blank" rel="noopener">3462136</a> keeps a backup copy every 20 s.</p>
   </div>
 
   <div class="split">
@@ -442,35 +461,43 @@ td code{font:11.5px Consolas,'Courier New',monospace;color:#1d4ed8}
         <table>
           <thead><tr><th>KEY</th><th>MEANING</th><th>UNIT</th></tr></thead>
           <tbody>
+            <tr><td><code>id</code></td><td>Reading number</td><td>&ndash;</td></tr>
+            <tr><td><code>device_id</code></td><td>Which device sent it</td><td>&ndash;</td></tr>
             <tr><td><code>created_at</code></td><td>Upload time</td><td>UTC</td></tr>
-            <tr><td><code>field1</code></td><td>Temperature</td><td>&deg;C</td></tr>
-            <tr><td><code>field2</code></td><td>Humidity</td><td>%</td></tr>
-            <tr><td><code>field3</code></td><td>Pressure</td><td>hPa</td></tr>
-            <tr><td><code>field4</code></td><td>Gas resistance</td><td>k&Omega;</td></tr>
-            <tr><td><code>field5</code></td><td>IAQ (estimated)</td><td>0&ndash;500</td></tr>
-            <tr><td><code>field6</code></td><td>CO2 equivalent</td><td>ppm</td></tr>
-            <tr><td><code>field7</code></td><td>PM2.5</td><td>&micro;g/m&sup3;</td></tr>
-            <tr><td><code>field8</code></td><td>PM10</td><td>&micro;g/m&sup3;</td></tr>
+            <tr><td><code>temperature</code></td><td>Temperature</td><td>&deg;C</td></tr>
+            <tr><td><code>humidity</code></td><td>Humidity</td><td>%</td></tr>
+            <tr><td><code>pressure</code></td><td>Pressure</td><td>hPa</td></tr>
+            <tr><td><code>gas_kohm</code></td><td>Gas resistance</td><td>k&Omega;</td></tr>
+            <tr><td><code>iaq</code></td><td>IAQ (estimated)</td><td>0&ndash;500</td></tr>
+            <tr><td><code>co2</code></td><td>CO2 equivalent</td><td>ppm</td></tr>
+            <tr><td><code>pm25</code></td><td>PM2.5</td><td>&micro;g/m&sup3;</td></tr>
+            <tr><td><code>pm10</code></td><td>PM10</td><td>&micro;g/m&sup3;</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="hint">field7 and field8 are empty when the PMS7003 is not connected.</p>
+      <p class="hint"><code>iaq</code> and <code>co2</code> are null for the first 5 minutes after power-on (sensor warm-up);
+        <code>pm25</code> and <code>pm10</code> are null when the PMS7003 is not sending data.</p>
     </div>
 
     <div class="panel">
       <div class="ph"><div><h4>Example</h4><p>Read the latest values from JavaScript or Python.</p></div></div>
 <div class="code"><span class="c">// JavaScript</span>
-const r = await fetch(
-  "https://api.thingspeak.com/channels/3462136/feeds/last.json");
-const d = await r.json();
-console.log("Temp:", d.field1, "IAQ:", d.field5);
+const API = "https://aerosense-api-10i6.onrender.com/api";
+const d = await (await fetch(API + "/latest")).json();
+console.log("Temp:", d.temperature, "PM2.5:", d.pm25);
+
+<span class="c">// live updates, no polling</span>
+new EventSource(API + "/stream").addEventListener("reading",
+  e => console.log(JSON.parse(e.data)));
 
 <span class="c"># Python</span>
 import requests
 d = requests.get(
-  "https://api.thingspeak.com/channels/3462136/feeds/last.json").json()
-print("Temp:", d["field1"], "IAQ:", d["field5"])</div>
-      <p class="hint">Try it now: <a href="https://api.thingspeak.com/channels/3462136/feeds/last.json" target="_blank" rel="noopener">open the latest reading</a></p>
+  "https://aerosense-api-10i6.onrender.com/api/latest").json()
+print("Temp:", d["temperature"], "PM2.5:", d["pm25"])</div>
+      <p class="hint">Try it now: <a href="https://aerosense-api-10i6.onrender.com/api/latest" target="_blank" rel="noopener">latest reading</a> &middot;
+        <a href="https://aerosense-api-10i6.onrender.com/api/stats?hours=24" target="_blank" rel="noopener">24 h stats</a> &middot;
+        <a href="https://aerosense-api-10i6.onrender.com/" target="_blank" rel="noopener">all endpoints</a></p>
     </div>
   </div>
 </section>
@@ -478,11 +505,10 @@ print("Temp:", d["field1"], "IAQ:", d["field5"])</div>
 </main>
 
 <script>
-var CHANNEL=3462136;
-var FEED='https://api.thingspeak.com/channels/'+CHANNEL+'/feeds.json';
-var STALE=90;      // seconds without an upload before the device counts as offline (uploads are every 20 s)
-var KEEP=400;      // readings kept in memory for the chart and history table
-var D=null,hist=[],lastId=0,win=60,online=false;
+var API='https://aerosense-api-10i6.onrender.com/api';          // own API (primary, every 5 s)
+var TS_FEED='https://api.thingspeak.com/channels/3462136/feeds.json'; // backup (every 20 s)
+var KEEP=400;      // readings kept in memory for the live chart and history table
+var D=null,hist=[],lastId=0,win='live',trend=null,online=false,src=null,es=null;
 
 function go(id,btn){
   var p=document.getElementsByClassName('page');
@@ -522,8 +548,19 @@ function tag(id,txt,cls){var e=document.getElementById(id);if(!e)return;e.textCo
 function num(v){return v===null||v===undefined||v===''?null:+v;}
 function fx(v,d){return v===null?'-':v.toFixed(d);}
 
+// AeroSense API row -> reading
+function toReading(r){
+  var iaq=num(r.iaq);
+  return{
+    id:r.id,t:new Date(r.created_at),
+    tmp:num(r.temperature),hum:num(r.humidity),pre:num(r.pressure),gas:num(r.gas_kohm),
+    iaq:iaq,co2:num(r.co2),voc:iaq===null?null:iaq*0.006,
+    pm25:num(r.pm25),pm10:num(r.pm10)
+  };
+}
+
 // ThingSpeak entry -> reading. Field order matches uploadToThingSpeak() in AeroSense.ino.
-function toReading(f){
+function fromThingSpeak(f){
   var iaq=num(f.field5);
   return{
     id:f.entry_id,t:new Date(f.created_at),
@@ -533,24 +570,78 @@ function toReading(f){
   };
 }
 
+// switching source resets the buffer (API and ThingSpeak number their entries differently)
+function useSource(s){
+  if(src===s)return;
+  src=s;hist=[];lastId=0;
+  set('srcname',s=='api'?'AeroSense API (live)':'ThingSpeak backup');
+}
+
+function addReadings(list){
+  var added=false;
+  for(var i=0;i<list.length;i++){
+    var r=list[i];
+    if(r.id>lastId&&r.tmp!==null){hist.push(r);lastId=r.id;added=true;}
+  }
+  if(hist.length>KEEP)hist=hist.slice(-KEEP);
+  return added;
+}
+
+function show(added){
+  if(!hist.length){showError('No readings yet. Waiting for the ESP32 to upload.');return;}
+  D=hist[hist.length-1];
+  render();
+  if(added)paintHistory();
+}
+
+// Runs every 15 s as a safety net; the live stream delivers readings in between.
+// The API gets 10 s to answer (a sleeping free server can take ~50 s to wake), then ThingSpeak is used.
 async function pull(){
+  var more=src=='api'&&lastId;
   try{
-    // first load fetches a full window for the chart; after that only the newest entries
-    var r=await fetch(FEED+'?results='+(lastId?10:KEEP));
+    var r=await fetch(API+'/readings?limit='+(more?100+'&after='+lastId:KEEP),{signal:AbortSignal.timeout(10000)});
     if(!r.ok)throw new Error('HTTP '+r.status);
     var j=await r.json();
-    var added=false;
-    for(var i=0;i<j.feeds.length;i++){
-      var f=j.feeds[i];
-      if(f.entry_id>lastId&&f.field1!==null){hist.push(toReading(f));lastId=f.entry_id;added=true;}
-    }
-    if(hist.length>KEEP)hist=hist.slice(-KEEP);
-    if(!hist.length){showError('The channel has no readings yet.');return;}
-    D=hist[hist.length-1];
-    render();
-    if(added)paintHistory();
+    useSource('api');
+    show(addReadings(j.readings.map(toReading)));
+    startStream();
   }catch(e){
-    showError('Cannot reach ThingSpeak. Check your internet connection.');
+    try{
+      var more2=src=='ts'&&lastId;
+      var r2=await fetch(TS_FEED+'?results='+(more2?10:KEEP));
+      if(!r2.ok)throw new Error('HTTP '+r2.status);
+      var j2=await r2.json();
+      useSource('ts');
+      show(addReadings(j2.feeds.map(fromThingSpeak)));
+    }catch(e2){
+      showError('Cannot reach the AeroSense API or the ThingSpeak backup. Check your internet connection.');
+    }
+  }
+}
+
+function startStream(){
+  if(es||!window.EventSource)return;
+  es=new EventSource(API+'/stream');   // reconnects by itself if the connection drops
+  es.addEventListener('reading',function(e){
+    if(src=='api'&&addReadings([toReading(JSON.parse(e.data))]))show(true);
+  });
+}
+
+async function loadStats(){
+  try{
+    var s=await (await fetch(API+'/stats?hours=24')).json();
+    var rows=[['PM2.5','pm25','&micro;g/m&sup3;',1],['PM10','pm10','&micro;g/m&sup3;',1],['Temperature','temperature','&deg;C',1],
+              ['Humidity','humidity','%',1],['Pressure','pressure','hPa',1],['IAQ (estimated)','iaq','0&ndash;500',0],
+              ['CO2 equivalent','co2','ppm',0],['Gas resistance','gas_kohm','k&Omega;',1]];
+    var f=function(v,d){return v===null||v===undefined?'-':(+v).toFixed(d)},h='';
+    for(var i=0;i<rows.length;i++){
+      var v=s[rows[i][1]]||{},d=rows[i][3];
+      h+='<tr><td>'+rows[i][0]+'</td><td>'+f(v.min,d)+'</td><td>'+f(v.avg,d)+'</td><td>'+f(v.max,d)+'</td><td>'+rows[i][2]+'</td></tr>';
+    }
+    document.getElementById('statsbody').innerHTML=h;
+    set('statsn',s.samples);
+  }catch(e){
+    document.getElementById('statsbody').innerHTML='<tr><td colspan="5" class="empty">Summary unavailable (API not reachable).</td></tr>';
   }
 }
 
@@ -564,7 +655,7 @@ function showError(msg){
 
 function render(){
   var age=(Date.now()-D.t)/1000;
-  online=age<STALE;
+  online=age<(src=='api'?30:90);   // offline after 6 missed uploads (API every 5 s, ThingSpeak every 20 s)
 
   document.getElementById('pulse').classList.toggle('dead',!online);
   document.getElementById('conline').classList.toggle('off',!online);
@@ -576,12 +667,15 @@ function render(){
   set('eid',D.id);
 
   var b=document.getElementById('banner');
-  if(online)b.classList.remove('on');
-  else{
+  if(!online){
     b.textContent='The device has not uploaded for '+ago(age).replace(' ago','')+
       '. Showing the last reading received ('+when(D.t)+'). Check that the ESP32 is powered and the hotspot has internet.';
     b.classList.add('on');
-  }
+  }else if(src=='ts'){
+    b.textContent='The AeroSense API is not responding (a free server can take up to a minute to wake up). '+
+      'Showing ThingSpeak backup data for now; the page switches back automatically.';
+    b.classList.add('on');
+  }else b.classList.remove('on');
 
   // core
   var t=D.tmp,h=D.hum;
@@ -604,14 +698,21 @@ function render(){
   tag('epret',D.pre>1013?'Above average':'Below average','tb');
 
   // IAQ
-  var iq=Math.round(D.iaq||0),bd=iaqBand(iq);
-  set('iaqn',iq);set('eiaq',iq);
-  set('iaqword',bd[0]+' air quality');
-  set('iaqpill',bd[0]);
-  tag('eiaqt',bd[0],bd[2]);
   var arc=document.getElementById('iaqarc');
-  arc.style.strokeDashoffset=396*(1-Math.min(iq,500)/500);
-  arc.style.stroke=bd[1];
+  if(D.iaq===null){   // gas sensor still in its 5 minute warm-up
+    set('iaqn','--');set('eiaq','--');
+    set('iaqword','Sensor warming up');set('iaqpill','Warming up');
+    tag('eiaqt','Warming up','tn');
+    arc.style.strokeDashoffset=396;
+  }else{
+    var iq=Math.round(D.iaq),bd=iaqBand(iq);
+    set('iaqn',iq);set('eiaq',iq);
+    set('iaqword',bd[0]+' air quality');
+    set('iaqpill',bd[0]);
+    tag('eiaqt',bd[0],bd[2]);
+    arc.style.strokeDashoffset=396*(1-Math.min(iq,500)/500);
+    arc.style.stroke=bd[1];
+  }
 
   // PM (field7/field8 are empty when the PMS7003 is disconnected)
   var pmOk=D.pm25!==null;
@@ -646,12 +747,19 @@ function render(){
 }
 
 /* ---------- chart ---------- */
-function setWin(n,b){
-  win=n;
+// 'live' = readings in memory; a number of hours = averaged history from the API
+async function setWin(w,b){
+  win=w;trend=null;
   var s=document.querySelectorAll('#pm .seg');
   for(var i=0;i<s.length;i++)s[i].classList.remove('on');
   b.classList.add('on');
   draw();
+  if(w=='live')return;
+  try{
+    var j=await (await fetch(API+'/history?hours='+w+'&points=400')).json();
+    trend=j.readings.map(function(p){return{t:new Date(p.t),gas:num(p.gas_kohm),iaq:num(p.iaq)}});
+  }catch(e){trend=[];}
+  if(win===w)draw();
 }
 
 function draw(){
@@ -661,10 +769,10 @@ function draw(){
   var x=c.getContext('2d');x.scale(2,2);
   x.clearRect(0,0,w,h);
 
-  var d=hist.slice(-win);
+  var d=win=='live'?hist:(trend||[]);
   if(d.length<2){
     x.fillStyle='#94a3b8';x.font='12px sans-serif';x.textAlign='center';
-    x.fillText('Collecting data...',w/2,h/2);
+    x.fillText(win!='live'&&!trend?'Loading history...':'Collecting data...',w/2,h/2);
     return;
   }
 
@@ -761,7 +869,9 @@ function buildAlerts(){
     else if(D.pm10>=v('t_pm10w'))a.push(['aw','&#9888;','PM10 warning','PM10 is '+D.pm10+' &micro;g/m&sup3;.','Warning']);
   }
 
-  if(online)a.push(['ai_','&#128225;','Device online','The ESP32 is uploading to ThingSpeak about every 20 seconds.','Info']);
+  if(online)a.push(['ai_','&#128225;','Device online',src=='api'
+    ?'The ESP32 is uploading to the AeroSense API every 5 seconds (ThingSpeak backup every 20 s).'
+    :'Showing the ThingSpeak backup, which the ESP32 updates every 20 seconds.','Info']);
 
   var warn=0,dang=0,s='';
   for(var i=0;i<a.length;i++){
@@ -779,6 +889,8 @@ function buildAlerts(){
 /* ---------- boot ---------- */
 pull();
 setInterval(pull,15000);
+loadStats();
+setInterval(loadStats,300000);
 window.addEventListener('resize',function(){if(document.getElementById('pm').classList.contains('on'))draw()});
 </script>
 </body>
