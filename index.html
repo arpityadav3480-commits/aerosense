@@ -602,6 +602,7 @@ async function pull(){
     var r=await fetch(API+'/readings?limit='+(more?100+'&after='+lastId:KEEP),{signal:AbortSignal.timeout(10000)});
     if(!r.ok)throw new Error('HTTP '+r.status);
     var j=await r.json();
+    if(!more&&!j.readings.length)throw new Error('API has no readings yet');   // e.g. device still on old firmware
     useSource('api');
     show(addReadings(j.readings.map(toReading)));
     startStream();
@@ -672,7 +673,7 @@ function render(){
       '. Showing the last reading received ('+when(D.t)+'). Check that the ESP32 is powered and the hotspot has internet.';
     b.classList.add('on');
   }else if(src=='ts'){
-    b.textContent='The AeroSense API is not responding (a free server can take up to a minute to wake up). '+
+    b.textContent='The AeroSense API has no data right now (no readings yet, or the free server is waking up, which can take a minute). '+
       'Showing ThingSpeak backup data for now; the page switches back automatically.';
     b.classList.add('on');
   }else b.classList.remove('on');
